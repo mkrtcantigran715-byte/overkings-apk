@@ -1,0 +1,55 @@
+name: Android APK
+
+# Сборка APK на сервере GitHub (Linux + Android SDK уже готовы): вкладка Actions -> Android APK ->
+# Run workflow. Готовый файл - в артефактах запуска (overkings-apk).
+#
+# Файл должен лежать в корне репозитория: .github/workflows/android.yml
+# (в исходниках он же - android/github-workflow.yml).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Зависимости сборки
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
+          python -m pip install --upgrade pip
+          python -m pip install buildozer "cython==0.29.36" virtualenv
+
+      - name: Исходники бота в android/
+        run: |
+          if [ -f probe_login.py ]; then
+            python android/sync_bot.py
+          else
+            echo "android/ уже содержит исходники бота (probe_login.py, ovk/) - sync_bot не нужен"
+          fi
+
+      - name: Кэш Android SDK/NDK и python-for-android
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            android/.buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('android/buildozer.spec') }}
+
+      - name: Собрать APK
+        working-directory: android
+        run: buildozer -v android debug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overkings-apk
+          path: android/bin/*.apk
+          if-no-files-found: error
