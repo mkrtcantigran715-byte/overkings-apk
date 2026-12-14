@@ -22,12 +22,31 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install buildozer "cython==0.29.36" virtualenv
 
+      - name: "Заплатка buildozer: build-tools 34.0.0 вместо превью"
+        # buildozer ставит самый новый build-tools из списка SDK, а там превью
+        # build-tools;38.0.0rc1: sdkmanager его не находит, aidl не появляется и сборка
+        # обрывается. Фиксируем stable-версию под android.api = 34.
+        run: |
+          python - <<'PY'
+          import os, buildozer
+          path = os.path.join(os.path.dirname(buildozer.__file__), "targets", "android.py")
+          with open(path, encoding="utf-8") as f:
+              src = f.read()
+          old = "latest_v_build_tools = sorted(available_v_build_tools)[-1]"
+          new = "latest_v_build_tools = parse('34.0.0')"
+          if old not in src:
+              raise SystemExit("buildozer: строка выбора build-tools не найдена - заплатка устарела")
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(src.replace(old, new))
+          print("buildozer: build-tools зафиксированы на 34.0.0")
+          PY
+
       - name: Исходники бота в android/
         run: |
           if [ -f probe_login.py ]; then
             python android/sync_bot.py
           else
-            echo "android/ уже содержит исходники бота - sync_bot не нужен"
+            echo "android/ уже содержит исходники бота (probe_login.py, ovk/) - sync_bot не нужен"
           fi
 
       - name: Кэш Android SDK/NDK и python-for-android
