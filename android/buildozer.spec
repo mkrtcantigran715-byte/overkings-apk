@@ -19,7 +19,7 @@ version = 1.0.0
 p4a.branch = v2026.05.09
 
 # Kivy - окно; certifi/openssl - HTTPS сайта игры (ovk/site_auth.py); pyjnius - «не гасить экран».
-requirements = python3,kivy==2.3.1,certifi,openssl,pyjnius
+requirements = python3,kivy==2.3.1,charset-normalizer==3.4.3,certifi,openssl,pyjnius
 
 orientation = portrait
 fullscreen = 0
