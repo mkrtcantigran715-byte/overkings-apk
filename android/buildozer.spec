@@ -19,6 +19,9 @@ version = 1.0.0
 p4a.branch = v2026.05.09
 
 # Kivy - окно; certifi/openssl - HTTPS сайта игры (ovk/site_auth.py); pyjnius - «не гасить экран».
+# charset-normalizer==3.4.3 (зависимость requests, которую тянет Kivy): в 3.5.3 появились бинарные
+# колёса под Android, p4a 2026.05.09 выбирает такое колесо, а ставит хост-pip'ом без --platform
+# и падает («not a supported wheel on this platform»). В 3.4.3 колесо универсальное py3-none-any.
 requirements = python3,kivy==2.3.1,charset-normalizer==3.4.3,certifi,openssl,pyjnius
 
 orientation = portrait
@@ -38,8 +41,9 @@ android.archs = arm64-v8a
 android.allow_backup = True
 android.accept_sdk_license = True
 android.private_storage = True
-android.release_artifact = overkings
-android.debug_artifact = overkings
+# android.debug_artifact / android.release_artifact НЕ задавать именами файлов: в buildozer 1.6
+# это формат сборки p4a (apk/aab/aar), а не имя APK. По умолчанию: debug = apk, release = aab.
+# Имя готового файла и так получается overkings-1.0.0-arm64-v8a-debug.apk.
 
 [buildozer]
 log_level = 2
