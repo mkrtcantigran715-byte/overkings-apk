@@ -14,6 +14,10 @@ source.exclude_patterns = *.pyc,*.pyo,*.zip,*.exe,probe_log.txt,status.json,stop
 
 version = 1.0.0
 
+# Стабильный релиз python-for-android (май 2026, Python 3.14). Без пина buildozer тянет
+# свежий master, который может ломаться в любой момент.
+p4a.branch = v2026.05.09
+
 # Kivy - окно; certifi/openssl - HTTPS сайта игры (ovk/site_auth.py); pyjnius - «не гасить экран».
 requirements = python3,kivy==2.3.1,certifi,openssl,pyjnius
 
