@@ -1,5 +1,11 @@
 name: Android APK
 
+# Сборка APK на сервере GitHub (Linux + Android SDK уже готовы): вкладка Actions -> Android APK ->
+# Run workflow. Готовый файл - в артефактах запуска (overkings-apk).
+#
+# Файл должен лежать в корне репозитория: .github/workflows/android.yml
+# (в исходниках он же - android/github-workflow.yml).
+
 on:
   workflow_dispatch:
 
@@ -59,7 +65,24 @@ jobs:
 
       - name: Собрать APK
         working-directory: android
-        run: buildozer -v android debug
+        run: |
+          set -o pipefail
+          buildozer -v android debug 2>&1 | tee build.log
+
+      - name: "Хвост лога сборки (если упало)"
+        # GitHub обрезает длинный лог шага (первые ~27 тыс. строк), и ошибка в конце не видна.
+        # Этот шаг маленький, поэтому не обрезается: печатаем конец build.log и строки с ошибками.
+        if: failure()
+        working-directory: android
+        run: |
+          if [ -f build.log ]; then
+            echo "=== строки с ошибками ==="
+            grep -n -iE "error|traceback|exception|fatal|failed|not found|no such file" build.log | tail -n 40 || true
+            echo "=== последние 150 строк build.log ==="
+            tail -n 150 build.log
+          else
+            echo "build.log нет (шаг сборки не запускался)"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
