@@ -28,10 +28,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install buildozer "cython==0.29.36" virtualenv
 
-      - name: "Заплатка buildozer: build-tools 34.0.0 вместо превью"
+      - name: "Заплатка buildozer: build-tools 35.0.0 вместо превью"
         # buildozer ставит самый новый build-tools из списка SDK, а там превью
         # build-tools;38.0.0rc1: sdkmanager его не находит, aidl не появляется и сборка
-        # обрывается. Фиксируем stable-версию под android.api = 34.
+        # обрывается. Фиксируем stable-версию 35.0.0: AGP 8.11 из p4a 2026.05.09 требует
+        # build-tools не ниже 35.0.0 (с 34.0.0 Gradle падает: «too low, minimum required 35.0.0»).
         run: |
           python - <<'PY'
           import os, buildozer
@@ -39,12 +40,12 @@ jobs:
           with open(path, encoding="utf-8") as f:
               src = f.read()
           old = "latest_v_build_tools = sorted(available_v_build_tools)[-1]"
-          new = "latest_v_build_tools = parse('34.0.0')"
+          new = "latest_v_build_tools = parse('35.0.0')"
           if old not in src:
               raise SystemExit("buildozer: строка выбора build-tools не найдена - заплатка устарела")
           with open(path, "w", encoding="utf-8") as f:
               f.write(src.replace(old, new))
-          print("buildozer: build-tools зафиксированы на 34.0.0")
+          print("buildozer: build-tools зафиксированы на 35.0.0")
           PY
 
       - name: Исходники бота в android/
