@@ -1,0 +1,110 @@
+name: Android APK
+
+# Сборка APK на сервере GitHub (Linux + Android SDK уже готовы): вкладка Actions -> Android APK ->
+# Run workflow. Готовый файл - в артефактах запуска (overkings-apk).
+#
+# Файл должен лежать в корне репозитория: .github/workflows/android.yml
+# (в исходниках он же - android/github-workflow.yml).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Зависимости сборки
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
+          python -m pip install --upgrade pip
+          python -m pip install buildozer "cython==0.29.36" virtualenv
+
+      - name: "Java 17 для Gradle (AGP 8.11 не работает на Java 11)"
+        # На раннере по умолчанию JAVA_HOME = temurin-11, а Android Gradle Plugin 8.11
+        # требует JDK 17: иначе «Failed to apply plugin 'com.android.internal.application'».
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "PATH=$JAVA_HOME_17_X64/bin:$PATH" >> "$GITHUB_ENV"
+          "$JAVA_HOME_17_X64/bin/java" -version
+
+      - name: "Заплатка buildozer: build-tools 35.0.0 вместо превью"
+        # buildozer ставит самый новый build-tools из списка SDK, а там превью
+        # build-tools;38.0.0rc1: sdkmanager его не находит, aidl не появляется и сборка
+        # обрывается. Фиксируем stable-версию 35.0.0: AGP 8.11 из p4a 2026.05.09 требует
+        # build-tools не ниже 35.0.0 (с 34.0.0 Gradle падает: «too low, minimum required 35.0.0»).
+        run: |
+          python - <<'PY'
+          import os, buildozer
+          path = os.path.join(os.path.dirname(buildozer.__file__), "targets", "android.py")
+          with open(path, encoding="utf-8") as f:
+              src = f.read()
+          old = "latest_v_build_tools = sorted(available_v_build_tools)[-1]"
+          new = "latest_v_build_tools = parse('35.0.0')"
+          if old not in src:
+              raise SystemExit("buildozer: строка выбора build-tools не найдена - заплатка устарела")
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(src.replace(old, new))
+          print("buildozer: build-tools зафиксированы на 35.0.0")
+          PY
+
+      - name: Исходники бота в android/
+        run: |
+          if [ -f probe_login.py ]; then
+            python android/sync_bot.py
+          else
+            echo "android/ уже содержит исходники бота (probe_login.py, ovk/) - sync_bot не нужен"
+          fi
+
+      - name: Кэш Android SDK/NDK и python-for-android
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            android/.buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('android/buildozer.spec') }}
+
+      - name: Собрать APK
+        working-directory: android
+        env:
+          # p4a v2026.05.09 стирает "==версию" из requirements и резолвит Python-модули
+          # без неё (pip --dry-run), поэтому пин из buildozer.spec его не ограничивает:
+          # он выбирает бинарное android-колесо charset_normalizer 3.5.3 и падает при установке.
+          # PIP_CONSTRAINT действует на все вызовы pip внутри сборки и заставляет взять 3.4.3
+          # (у неё универсальное колесо py3-none-any).
+          PIP_CONSTRAINT: ${{ github.workspace }}/pip-constraints.txt
+        run: |
+          set -o pipefail
+          echo "charset-normalizer==3.4.3" > "$PIP_CONSTRAINT"
+          buildozer -v android debug 2>&1 | tee build.log
+
+      - name: "Хвост лога сборки (если упало)"
+        # GitHub обрезает длинный лог шага (первые ~27 тыс. строк), и ошибка в конце не видна.
+        # Этот шаг маленький, поэтому не обрезается: печатаем конец build.log и строки с ошибками.
+        if: failure()
+        working-directory: android
+        run: |
+          if [ -f build.log ]; then
+            echo "=== строки с ошибками ==="
+            grep -n -iE "error|traceback|exception|fatal|failed|not found|no such file" build.log | tail -n 40 || true
+            echo "=== контекст ошибки Gradle ==="
+            grep -n -B 5 -A 30 "FAILURE: Build failed" build.log | tail -n 80 || true
+            echo "=== последние 150 строк build.log ==="
+            tail -n 150 build.log
+          else
+            echo "build.log нет (шаг сборки не запускался)"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overkings-apk
+          path: android/bin/*.apk
+          if-no-files-found: error
