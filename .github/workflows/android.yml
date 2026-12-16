@@ -28,6 +28,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install buildozer "cython==0.29.36" virtualenv
 
+      - name: "Java 17 для Gradle (AGP 8.11 не работает на Java 11)"
+        # На раннере по умолчанию JAVA_HOME = temurin-11, а Android Gradle Plugin 8.11
+        # требует JDK 17: иначе «Failed to apply plugin 'com.android.internal.application'».
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "PATH=$JAVA_HOME_17_X64/bin:$PATH" >> "$GITHUB_ENV"
+          "$JAVA_HOME_17_X64/bin/java" -version
+
       - name: "Заплатка buildozer: build-tools 35.0.0 вместо превью"
         # buildozer ставит самый новый build-tools из списка SDK, а там превью
         # build-tools;38.0.0rc1: sdkmanager его не находит, aidl не появляется и сборка
@@ -87,6 +95,8 @@ jobs:
           if [ -f build.log ]; then
             echo "=== строки с ошибками ==="
             grep -n -iE "error|traceback|exception|fatal|failed|not found|no such file" build.log | tail -n 40 || true
+            echo "=== контекст ошибки Gradle ==="
+            grep -n -B 5 -A 30 "FAILURE: Build failed" build.log | tail -n 80 || true
             echo "=== последние 150 строк build.log ==="
             tail -n 150 build.log
           else
@@ -98,3 +108,4 @@ jobs:
           name: overkings-apk
           path: android/bin/*.apk
           if-no-files-found: error
+
